@@ -595,17 +595,17 @@ export const GOLD_PER_INGOT = 10_000;
 export const MAX_HOWELL_HOUSE_INGOTS = 10_000;
 export const HOWELL_HOUSE_SURCHARGE_INGOTS = 500;
 
+export const getCarriedGoldIngots = (gold: number): number =>
+  Math.max(0, Math.floor(Math.max(0, gold) / GOLD_PER_INGOT));
+
 export const getWealthIngots = (gold: number, savings: number): number =>
   Math.max(
     0,
     Math.floor((Math.max(0, gold) + Math.max(0, savings)) / GOLD_PER_INGOT),
   );
 
-export const computeHowellHousePriceIngots = (
-  gold: number,
-  savings: number,
-): number =>
+export const computeHowellHousePriceIngots = (gold: number): number =>
   Math.min(
     MAX_HOWELL_HOUSE_INGOTS,
-    getWealthIngots(gold, savings) + HOWELL_HOUSE_SURCHARGE_INGOTS,
+    getCarriedGoldIngots(gold) + HOWELL_HOUSE_SURCHARGE_INGOTS,
   );

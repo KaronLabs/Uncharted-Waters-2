@@ -135,6 +135,40 @@ async function investInMarketInUi(runtime, journey, amount) {
   await journey.settle();
 }
 
+async function depositInBankInUi(runtime, journey, amount) {
+  await journey.settle();
+  await journey.menu('Deposit');
+  await bounded('bank deposit step 0 acknowledge', () =>
+    runtime.exists('[data-acknowledge-continue]'),
+  );
+  await runtime.click('[data-acknowledge-continue]');
+  await bounded('bank deposit input visible', () =>
+    runtime.exists('[data-test=inputNumberInput]'),
+  );
+  await runtime.type('[data-test=inputNumberInput]', String(amount));
+  await sleep(80);
+  await runtime.click('[data-test=inputNumberButton]');
+  await sleep(100);
+  await journey.settle();
+}
+
+async function withdrawInBankInUi(runtime, journey, amount) {
+  await journey.settle();
+  await journey.menu('Withdraw');
+  await bounded('bank withdraw step 0 acknowledge', () =>
+    runtime.exists('[data-acknowledge-continue]'),
+  );
+  await runtime.click('[data-acknowledge-continue]');
+  await bounded('bank withdraw input visible', () =>
+    runtime.exists('[data-test=inputNumberInput]'),
+  );
+  await runtime.type('[data-test=inputNumberInput]', String(amount));
+  await sleep(80);
+  await runtime.click('[data-test=inputNumberButton]');
+  await sleep(100);
+  await journey.settle();
+}
+
 async function chooseInBuildingStory(runtime, journey, choice) {
   const targetSelector =
     choice === 'no' ? '[data-test=confirmNo]' : '[data-test=confirmYes]';
@@ -1119,6 +1153,538 @@ async function runAliSaveRoundtrip(
   return loadedState;
 }
 
+const NATURAL_OTTOMAN_EXPANSION_PORTS = [
+  '24',
+  '25',
+  '18',
+  '17',
+  '16',
+  '15',
+  '14',
+  '12',
+  '11',
+  '10',
+  '8',
+  '4',
+  '13',
+  '7',
+  '27',
+  '5',
+  '6',
+];
+
+async function runAliNaturalDebt(runtime, journey, tracker) {
+  tracker.setActiveDiagnosticSession(false);
+  const caseId = 'A-NATURAL-DEBT';
+  tracker.startCase(caseId, {
+    hero: 'ali',
+    evidenceClass: 'D-NATURAL',
+    startingLineage:
+      'natural-new-game -> A-NATURAL-DECOY -> A-NATURAL-VOYAGES -> SAVE-D-roundtrip/ali',
+    fixtureUsed: false,
+  });
+
+  let sStart = await journey.state();
+  if (sStart.buildingId) {
+    await journey.settle();
+    await journey.exit();
+    sStart = await journey.state();
+  }
+  if (sStart.portId !== '3') {
+    await journey.enter(sStart.portId, '4', { night: true });
+    await journey.path([sStart.portId, '3'], { water: 65, food: 65 });
+    await journey.settle();
+    await journey.exit();
+    sStart = await journey.state();
+  }
+  assert.equal(sStart.protagonistId, 'ali');
+  assert.equal(sStart.originalCore?.aliDayFiveVoyages, 6);
+  assert.equal(sStart.originalCore?.pietroLoan, 'lent');
+  assert(
+    sStart.storyEvents?.includes('ali.original-core.istanbul-pub-tell-ladia'),
+    'Expected Tell Ladia completed on natural save lineage before A-NATURAL-DEBT',
+  );
+  if ((sStart.fleets?.['1']?.ships?.length ?? 0) > 1) {
+    await ensureEveningBeforeShipyard(journey, '3');
+    await journey.enter('3', '3', { night: true });
+    while ((await journey.state()).fleets['1'].ships.length > 1) {
+      await sellShipInUi(runtime, journey, 1);
+    }
+    await journey.exit();
+    sStart = await journey.state();
+  }
+
+  // 1. Negative check at 13 Ottoman ports (< 30): Istanbul Bank ('3', '9') must NOT trigger Radino transfer
+  await journey.enter('3', '9', { night: true });
+  await journey.settle();
+  await journey.exit();
+  const sBefore30 = await journey.state();
+  tracker.recordAction(caseId, 'verified_radino_blocked_below_30_ports', {
+    investedPortCount: Object.keys(sBefore30.portInvestments || {}).length,
+    radinoCompleted: Boolean(
+      sBefore30.storyEvents?.includes(
+        'ali.original-core.istanbul-bank-radino-transfer',
+      ),
+    ),
+  });
+  tracker.assertCondition(
+    caseId,
+    'Radino transfer blocked in Istanbul Bank while Ottoman ports < 30',
+    false,
+    Boolean(
+      sBefore30.storyEvents?.includes(
+        'ali.original-core.istanbul-bank-radino-transfer',
+      ),
+    ),
+  );
+
+  // 2. Naturally ally 17 non-capital ports via UI Market Invest (13 base + 17 = 30 Ottoman ports)
+  for (let i = 0; i < NATURAL_OTTOMAN_EXPANSION_PORTS.length; i += 1) {
+    const prevPort = i === 0 ? '3' : NATURAL_OTTOMAN_EXPANSION_PORTS[i - 1];
+    const portId = NATURAL_OTTOMAN_EXPANSION_PORTS[i];
+    await journey.enter(prevPort, '4', { night: true });
+    if (i === 16) {
+      // At prevPort === '5' (Algiers Harbor 5:4), 16 ports have been invested -> exact 29 Ottoman ports (< 30)!
+      await journey.settle();
+      const sAt29Ports = await journey.state();
+      tracker.recordAction(
+        caseId,
+        'verified_30_port_harbor_blocked_at_29_ports',
+        {
+          portId: prevPort,
+          investedPortCount: Object.keys(sAt29Ports.portInvestments || {})
+            .length,
+          ottomanPortCount:
+            13 + Object.keys(sAt29Ports.portInvestments || {}).length,
+        },
+      );
+      tracker.assertCondition(
+        caseId,
+        'ottoman-30-ports-harbor strictly blocked at 29 Ottoman ports (13 base + 16 invested)',
+        false,
+        Boolean(
+          sAt29Ports.storyEvents?.includes(
+            'ali.original-core.ottoman-30-ports-harbor',
+          ),
+        ),
+      );
+    }
+    await journey.path([prevPort, portId], { water: 70, food: 70 });
+    await journey.settle();
+    await journey.exit();
+
+    await journey.enter(portId, '1', { night: true });
+    await investInMarketInUi(runtime, journey, 600);
+    await journey.exit();
+  }
+
+  const sAfter17Investments = await journey.state();
+  const investedCount = Object.keys(
+    sAfter17Investments.portInvestments || {},
+  ).length;
+  tracker.recordAction(
+    caseId,
+    'expanded_to_30_ottoman_ports_via_ui_market_invest',
+    {
+      investedPortCount: investedCount,
+      totalOttomanPorts: 13 + investedCount,
+      goldRemaining: sAfter17Investments.gold,
+    },
+  );
+  tracker.assertCondition(
+    caseId,
+    'Natural UI Market Invest reached 30 Ottoman-allied ports (13 base + 17 invested)',
+    30,
+    13 + investedCount,
+  );
+
+  // 3. Enter Tunis Harbor ('6', '4') at exact 30 Ottoman ports -> ottoman-30-ports-harbor fires naturally!
+  await journey.enter('6', '4', { night: true });
+  await journey.event('ali.original-core.ottoman-30-ports-harbor');
+  await journey.settle();
+  const sAfter30Harbor = await journey.state();
+  tracker.assertCondition(
+    caseId,
+    'Non-Istanbul Harbor (Tunis 6:4) naturally completed ottoman-30-ports-harbor at 30 ports',
+    true,
+    Boolean(
+      sAfter30Harbor.storyEvents?.includes(
+        'ali.original-core.ottoman-30-ports-harbor',
+      ),
+    ),
+  );
+
+  // 4. Sail Tunis ('6') -> Istanbul ('3') -> Istanbul Bank ('3', '9') Radino transfer
+  await journey.path(['6', '3'], { water: 75, food: 75 });
+  await journey.settle();
+  await journey.exit();
+
+  await journey.enter('3', '9', { night: true });
+  await journey.event('ali.original-core.istanbul-bank-radino-transfer');
+  await journey.settle();
+  await journey.exit();
+  const sAfterRadino = await journey.state();
+  tracker.recordAction(caseId, 'completed_istanbul_bank_radino_transfer', {
+    completed: Boolean(
+      sAfterRadino.storyEvents?.includes(
+        'ali.original-core.istanbul-bank-radino-transfer',
+      ),
+    ),
+  });
+  tracker.assertCondition(
+    caseId,
+    'Istanbul Bank Radino transfer completed naturally after 30-port Harbor trigger',
+    true,
+    Boolean(
+      sAfterRadino.storyEvents?.includes(
+        'ali.original-core.istanbul-bank-radino-transfer',
+      ),
+    ),
+  );
+
+  // 5. Sail Istanbul ('3') -> Venice ('14') -> Venice Bank ('14', '9') accept Howell commission -> Venice Harbor ('14', '4') search plan
+  await journey.enter('3', '4', { night: true });
+  await journey.path(['3', '14'], { water: 70, food: 70 });
+  await journey.settle();
+  await journey.exit();
+
+  await journey.enter('14', '9', { night: true });
+  await chooseInBuildingStory(runtime, journey, 'yes');
+  await journey.exit();
+  const sAcceptedHowell = await journey.state();
+  tracker.recordAction(caseId, 'accepted_howell_commission_in_venice_bank', {
+    accepted: Boolean(
+      sAcceptedHowell.storyEvents?.includes(
+        'ali.original-core.venice-howell-loan-accepted',
+      ),
+    ),
+  });
+  tracker.assertCondition(
+    caseId,
+    'Venice Bank Howell debt-collection commission accepted naturally',
+    true,
+    Boolean(
+      sAcceptedHowell.storyEvents?.includes(
+        'ali.original-core.venice-howell-loan-accepted',
+      ),
+    ),
+  );
+
+  await journey.enter('14', '4', { night: true });
+  await journey.event('ali.original-core.venice-harbor-search-plan');
+  await journey.settle();
+
+  // 6. Sail Venice ('14') -> Lisbon ('1') -> Franco Residence ('1', '8') Duchess sponsor (+100,000g & +150 fame) -> Lisbon Harbor ('1', '4')
+  await journey.path(['14', '1'], { water: 75, food: 75 });
+  await journey.settle();
+  await journey.exit();
+
+  const beforeDuchess = await journey.state();
+  await journey.enter('1', '8', { night: true });
+  await journey.event('ali.original-core.lisbon-duchess-sponsor');
+  await journey.settle();
+  await journey.exit();
+  const afterDuchess = await journey.state();
+  tracker.recordAction(caseId, 'received_lisbon_duchess_sponsorship', {
+    goldDelta: afterDuchess.gold - beforeDuchess.gold,
+    tradeFameDelta: afterDuchess.fame.trade - beforeDuchess.fame.trade,
+  });
+  tracker.assertCondition(
+    caseId,
+    'Lisbon Duchess sponsor awarded +100,000g and +150 Trade Fame naturally',
+    true,
+    afterDuchess.gold === beforeDuchess.gold + 100000 &&
+      afterDuchess.fame.trade === beforeDuchess.fame.trade + 150,
+  );
+
+  await journey.enter('1', '4', { night: true });
+  await journey.event('ali.original-core.lisbon-harbor-departure');
+  await journey.settle();
+
+  // 7. Sail Lisbon ('1') -> Nagasaki ('100') -> Pub clue ('100', '2') -> Sakai ('99') -> Pietro collection ('99', '2')
+  await journey.path(
+    ['1', '58', '61', '60', '103', '105', '73', '93', '84', '87', '95', '100'],
+    { water: 240, food: 240 },
+  );
+  await journey.settle();
+  await journey.exit();
+
+  await journey.enter('100', '2', { night: true });
+  await journey.event('ali.original-core.nagasaki-pub-clue');
+  await journey.settle();
+  await journey.exit();
+
+  await journey.enter('100', '4', { night: true });
+  await journey.path(['100', '99'], { water: 55, food: 55 });
+  await journey.settle();
+  await journey.exit();
+
+  const beforeSakai = await journey.state();
+  await journey.enter('99', '2', { night: true });
+  await journey.event('ali.original-core.sakai-pub-pietro-repay');
+  await journey.settle();
+  await journey.exit();
+  const afterSakai = await journey.state();
+  tracker.recordAction(
+    caseId,
+    'collected_pietro_repayment_in_sakai_pub_naturally',
+    {
+      goldAwarded: afterSakai.gold - beforeSakai.gold,
+      tradeFameAwarded: afterSakai.fame.trade - beforeSakai.fame.trade,
+      pietroLoanAfter: afterSakai.originalCore?.pietroLoan,
+    },
+  );
+  tracker.assertCondition(
+    caseId,
+    'Sakai Pub Pietro repayment (natural lent lineage) awarded +2,100,000g and +1,000 Trade Fame',
+    true,
+    afterSakai.gold === beforeSakai.gold + 2100000 &&
+      afterSakai.fame.trade === beforeSakai.fame.trade + 1000 &&
+      afterSakai.originalCore?.pietroLoan === 'repaid',
+  );
+
+  // 8. Sail Sakai ('99') -> Venice ('14') -> Venice Bank ('14', '9') settlement (-400,000g & +1,000 Trade Fame)
+  await journey.enter('99', '4', { night: true });
+  await journey.path(
+    [
+      '99',
+      '95',
+      '87',
+      '84',
+      '93',
+      '73',
+      '105',
+      '103',
+      '60',
+      '61',
+      '58',
+      '1',
+      '14',
+    ],
+    { water: 240, food: 240 },
+  );
+  await journey.settle();
+  await journey.exit();
+
+  const beforeVeniceSettlement = await journey.state();
+  await journey.enter('14', '9', { night: true });
+  await journey.event('ali.original-core.venice-bank-settlement');
+  await journey.settle();
+  await journey.exit();
+  const afterVeniceSettlement = await journey.state();
+  tracker.recordAction(caseId, 'settled_howell_account_in_venice_bank', {
+    goldDelta: afterVeniceSettlement.gold - beforeVeniceSettlement.gold,
+    tradeFameDelta:
+      afterVeniceSettlement.fame.trade - beforeVeniceSettlement.fame.trade,
+  });
+  tracker.assertCondition(
+    caseId,
+    'Venice Bank settlement deducted 400,000g carried gold and awarded +1,000 Trade Fame',
+    true,
+    afterVeniceSettlement.gold === beforeVeniceSettlement.gold - 400000 &&
+      afterVeniceSettlement.fame.trade ===
+        beforeVeniceSettlement.fame.trade + 1000,
+  );
+
+  // 9. Sail Venice ('14') -> Istanbul ('3') -> Palace ('3', '6') Section 4 Sultan reward (+1,000,000g & +1,000 Trade Fame at 30 ports < 50)
+  await journey.enter('14', '4', { night: true });
+  await journey.path(['14', '3'], { water: 70, food: 70 });
+  await journey.settle();
+  await journey.exit();
+
+  const beforeSultan = await journey.state();
+  await journey.enter('3', '6', { night: true });
+  await journey.event('ali.original-core.istanbul-palace-sultan-reward');
+  await journey.settle();
+  await journey.exit();
+  const afterSultan = await journey.state();
+  tracker.recordAction(caseId, 'completed_section4_sultan_reward_naturally', {
+    goldDelta: afterSultan.gold - beforeSultan.gold,
+    tradeFameAfter: afterSultan.fame.trade,
+    goldAfter: afterSultan.gold,
+  });
+  tracker.assertCondition(
+    caseId,
+    'Section 4 Sultan Audience awarded +1,000,000g and +1,000 Trade Fame naturally at 30 Ottoman ports (< 50)',
+    true,
+    afterSultan.gold === beforeSultan.gold + 1000000 &&
+      afterSultan.fame.trade === beforeSultan.fame.trade + 1000,
+  );
+
+  // 10. Natural Section 5 progression through Howell carried-gold mansion quote (R2-F1 + R2-F2 live natural verification)
+  await journey.enter('3', '4', { night: true });
+  await journey.path(['3', '19'], { water: 60, food: 60 });
+  await journey.settle();
+  const sBelow40k = await journey.state();
+  tracker.assertCondition(
+    caseId,
+    'ottoman-40k-fame-harbor blocked below 40,000 Trade Fame in natural play',
+    false,
+    Boolean(
+      sBelow40k.storyEvents?.includes(
+        'ali.original-core.ottoman-40k-fame-harbor',
+      ),
+    ),
+  );
+  await journey.exit();
+
+  const fameGap = Math.max(0, 40000 - sBelow40k.fame.trade);
+  const fameInvestGold = (fameGap + 15) * 100;
+  assert(
+    sBelow40k.gold >= fameInvestGold + 90000,
+    `Expected enough natural gold (${sBelow40k.gold}) for 40k fame invest (${fameInvestGold}) + bank deposit`,
+  );
+  await journey.enter('19', '1', { night: true });
+  await investInMarketInUi(runtime, journey, fameInvestGold);
+  await journey.exit();
+  const sAt40k = await journey.state();
+  tracker.recordAction(
+    caseId,
+    'reached_40000_trade_fame_via_ui_market_invest',
+    {
+      investedGold: fameInvestGold,
+      tradeFameAfter: sAt40k.fame.trade,
+      goldRemaining: sAt40k.gold,
+    },
+  );
+  tracker.assertCondition(
+    caseId,
+    'Reached >= 40,000 Trade Fame naturally via Alexandria Market Invest',
+    true,
+    sAt40k.fame.trade >= 40000,
+  );
+
+  // Verify Pub blocked before Harbor at >= 40k, then Harbor -> Pub -> Basra Rustem -> Istanbul Family Intro
+  await journey.enter('19', '2', { night: true });
+  await journey.settle();
+  await journey.exit();
+  const sPubBeforeHarbor = await journey.state();
+  tracker.assertCondition(
+    caseId,
+    'ottoman-40k-fame-pub blocked before non-Istanbul Harbor trigger in natural play',
+    false,
+    Boolean(
+      sPubBeforeHarbor.storyEvents?.includes(
+        'ali.original-core.ottoman-40k-fame-pub',
+      ),
+    ),
+  );
+
+  await journey.enter('19', '4', { night: true });
+  await journey.event('ali.original-core.ottoman-40k-fame-harbor');
+  await journey.settle();
+  await journey.exit();
+
+  await journey.enter('19', '2', { night: true });
+  await journey.event('ali.original-core.ottoman-40k-fame-pub');
+  await journey.settle();
+  await journey.exit();
+
+  await journey.enter('19', '4', { night: true });
+  await journey.path(['19', '1', '58', '61', '60', '103', '105', '73', '77'], {
+    water: 200,
+    food: 200,
+  });
+  await journey.settle();
+  await journey.exit();
+
+  await journey.enter('77', '2', { night: true });
+  await journey.event('ali.original-core.basra-pub-rustem-intro');
+  await journey.settle();
+  await journey.exit();
+
+  await journey.enter('77', '4', { night: true });
+  await journey.path(['77', '73', '105', '103', '60', '61', '58', '1', '3'], {
+    water: 200,
+    food: 200,
+  });
+  await journey.settle();
+  await journey.exit();
+
+  await journey.enter('3', '2', { night: true });
+  await journey.event('ali.original-core.istanbul-pub-family-intro');
+  await journey.settle();
+  await journey.exit();
+
+  // Deposit bank savings in Istanbul Bank ('3', '9') BEFORE sailing to Venice so live natural quote proves savings are excluded!
+  const sBeforeBankDeposit = await journey.state();
+  const bankDepositGold = Math.min(
+    100000,
+    Math.max(
+      50000,
+      Math.floor((sBeforeBankDeposit.gold - 35000) / 10000) * 10000,
+    ),
+  );
+  await journey.enter('3', '9', { night: true });
+  await depositInBankInUi(runtime, journey, bankDepositGold);
+  await journey.exit();
+
+  await journey.enter('3', '4', { night: true });
+  await journey.path(['3', '14'], { water: 65, food: 65 });
+  await journey.settle();
+  await journey.exit();
+
+  const beforeNaturalQuote = await journey.state();
+  const expectedCarriedQuote = Math.min(
+    Math.floor(beforeNaturalQuote.gold / 10000) + 500,
+    10000,
+  );
+  const combinedWealthQuoteWouldBe = Math.min(
+    Math.floor((beforeNaturalQuote.gold + beforeNaturalQuote.savings) / 10000) +
+      500,
+    10000,
+  );
+  assert(
+    beforeNaturalQuote.savings >= 50000 &&
+      expectedCarriedQuote < combinedWealthQuoteWouldBe,
+    `Expected positive bank savings creating strict separation between carried quote (${expectedCarriedQuote}) and combined quote (${combinedWealthQuoteWouldBe})`,
+  );
+
+  await journey.enter('14', '9', { night: true });
+  await journey.event('ali.original-core.venice-howell-price-quote');
+  await journey.settle();
+  await journey.exit();
+  const afterNaturalQuote = await journey.save();
+  await journey.closeSidebar();
+
+  tracker.recordAction(
+    caseId,
+    'observed_natural_howell_quote_excluding_bank_savings',
+    {
+      carriedGold: beforeNaturalQuote.gold,
+      bankSavings: beforeNaturalQuote.savings,
+      quotedIngots: afterNaturalQuote.originalCore.howellHousePriceIngots,
+      expectedCarriedQuote,
+      combinedWealthQuoteWouldBe,
+    },
+  );
+  tracker.assertCondition(
+    caseId,
+    'Natural Venice Bank Howell quote equals floor(carriedGold / 10000) + 500 and excludes bank savings',
+    expectedCarriedQuote,
+    afterNaturalQuote.originalCore.howellHousePriceIngots,
+  );
+
+  // Re-enter Venice Bank ('14', '9') below quoted carried gold: quote persists and settlement remains blocked
+  await journey.enter('14', '9', { night: true });
+  await journey.settle();
+  await journey.exit();
+  const afterNaturalRevisit = await journey.state();
+  tracker.assertCondition(
+    caseId,
+    'Natural revisit below quoted carried gold preserves howellHousePriceIngots without opening test',
+    true,
+    afterNaturalRevisit.originalCore.howellHousePriceIngots ===
+      expectedCarriedQuote &&
+      !afterNaturalRevisit.storyEvents?.includes(
+        'ali.original-core.venice-howell-test-settlement',
+      ),
+  );
+
+  tracker.passCase(caseId);
+  return afterNaturalQuote;
+}
+
 function buildSection3DiagnosticSlot(baseState, name, overrides = {}) {
   // 34 Ottoman-allied ports (>= 30 and strictly < 50!) excluding Lisbon ('1') and Venice ('14')
   const ottomanInvestments34 = {};
@@ -1264,77 +1830,31 @@ async function runAliDiagnosticDebt(runtime, journey, tracker) {
     });
 
     const liveBase = await journey.state();
-    const cleanSlot = buildSection3DiagnosticSlot(
+
+    // 1. Branch 1 (Howell Loan 'no' refusal -> Venice Harbor search plan blocked -> Sultan Audience < 50 ports)
+    const preHowellLoanSlot = buildSection3DiagnosticSlot(
       liveBase,
-      'DIAG_알베자스C2섹션3',
+      'DIAG_하웰선택직전',
+      {
+        portId: '14',
+        buildingId: null,
+        storyEvents: [
+          ...buildSection3DiagnosticSlot(liveBase, 'tmp').state.storyEvents,
+          'ali.original-core.ottoman-30-ports-harbor',
+          'ali.original-core.istanbul-bank-radino-transfer',
+        ],
+      },
     );
     fs.writeFileSync(
       path.join(runtime.slots, 'uw2-slot-3.json'),
-      JSON.stringify(cleanSlot, null, 2),
+      JSON.stringify(preHowellLoanSlot, null, 2),
     );
     await loadSlotInUi(runtime, journey, 3);
-    tracker.recordAction(caseId, 'loaded_pre_section3_diagnostic_fixture', {
-      fixtureName: 'DIAG_알베자스C2섹션3',
-      gold: cleanSlot.state.gold,
-      tradeFame: cleanSlot.state.fame.trade,
+    tracker.recordAction(caseId, 'loaded_pre_howell_loan_diagnostic_fixture', {
+      fixtureName: 'DIAG_하웰선택직전',
+      portId: '14',
     });
 
-    // 1. Negative check: Istanbul Harbor ('3', '4') & Istanbul Bank ('3', '9') BEFORE non-Istanbul Harbor 30-port gate!
-    await journey.enter('3', '9', { night: true });
-    await journey.settle();
-    await journey.exit();
-    const sBeforeNonIstanbulHarbor = await journey.state();
-    tracker.assertCondition(
-      caseId,
-      'Radino transfer blocked before non-Istanbul Harbor 30-Ottoman-port trigger',
-      false,
-      Boolean(
-        sBeforeNonIstanbulHarbor.storyEvents?.includes(
-          'ali.original-core.istanbul-bank-radino-transfer',
-        ),
-      ),
-    );
-
-    // 2. Sail to Alexandria ('19') -> Alexandria Harbor ('19', '4') fires ottoman-30-ports-harbor!
-    await journey.enter('3', '4', { night: true });
-    await journey.depart({ water: 60, food: 60 });
-    await journey.sail('19');
-    await journey.dockedHarbor('19');
-    await journey.event('ali.original-core.ottoman-30-ports-harbor');
-    await journey.settle();
-    await journey.exit();
-    const sAfter30Ports = await journey.state();
-    tracker.assertCondition(
-      caseId,
-      'Non-Istanbul Harbor (Alexandria 19:4) completed ottoman-30-ports-harbor',
-      true,
-      Boolean(
-        sAfter30Ports.storyEvents?.includes(
-          'ali.original-core.ottoman-30-ports-harbor',
-        ),
-      ),
-    );
-
-    // 3. Sail back to Istanbul ('3') -> Istanbul Bank ('3', '9') Radino transfer
-    await journey.enter('19', '4', { night: true });
-    await journey.path(['19', '3'], { water: 60, food: 60 });
-    await journey.settle();
-    await journey.exit();
-
-    await journey.enter('3', '9', { night: true });
-    await journey.event('ali.original-core.istanbul-bank-radino-transfer');
-    await journey.settle();
-    await journey.exit();
-
-    // Sail to Venice ('14') and save pre-Howell-choice checkpoint in Slot 2 via UI
-    await journey.enter('3', '4', { night: true });
-    await journey.path(['3', '14'], { water: 65, food: 65 });
-    await journey.settle();
-    await journey.exit();
-    await writeSlotInUi(runtime, journey, 2, 'DIAG_하웰선택직전');
-    await journey.closeSidebar();
-
-    // 4A. Branch check ('no'): refusing Howell loan advances directly to Section 4 Sultan Audience (< 50 ports!)
     await journey.enter('14', '9', { night: true });
     await chooseInBuildingStory(runtime, journey, 'no');
     await journey.exit();
@@ -1360,7 +1880,6 @@ async function runAliDiagnosticDebt(runtime, journey, tracker) {
         ),
     );
 
-    // Verify Venice Harbor search plan does NOT fire on 'no' branch, and Sultan Audience fires at Istanbul Palace!
     await journey.enter('14', '4', { night: true });
     await journey.settle();
     const sVeniceHarborRefused = await journey.state();
@@ -1393,97 +1912,36 @@ async function runAliDiagnosticDebt(runtime, journey, tracker) {
         sAfterRefusedSultan.fame.trade === fameBeforeRefusedSultan + 1000,
     );
 
-    // 4B. Reload Slot 2 checkpoint via UI and execute full 'yes' branch (Duchess -> Nagasaki -> Sakai +2,100,000g & +1,000 fame -> Venice -400,000g & +1,000 fame)
-    await loadSlotInUi(runtime, journey, 2);
-    await journey.enter('14', '9', { night: true });
-    await chooseInBuildingStory(runtime, journey, 'yes');
-    await journey.exit();
-    const sAcceptedHowell = await journey.state();
-    tracker.assertCondition(
-      caseId,
-      'Choosing Yes on Howell loan latches venice-howell-loan-accepted',
-      true,
-      Boolean(
-        sAcceptedHowell.storyEvents?.includes(
-          'ali.original-core.venice-howell-loan-accepted',
-        ),
-      ),
-    );
-
-    await journey.enter('14', '4', { night: true });
-    await journey.event('ali.original-core.venice-harbor-search-plan');
-    await journey.settle();
-    await journey.exit();
-
-    // Lisbon Franco Residence ('1', '8'): Duchess Christiana +100,000g -> Lisbon Harbor ('1', '4') departure
-    await journey.enter('14', '4', { night: true });
-    await journey.path(['14', '1'], { water: 65, food: 65 });
-    await journey.settle();
-    await journey.exit();
-
-    const goldBeforeDuchess = (await journey.state()).gold;
-    await journey.enter('1', '8', { night: true });
-    await journey.event('ali.original-core.lisbon-duchess-sponsor');
-    await journey.settle();
-    await journey.exit();
-    const sAfterDuchess = await journey.state();
-    tracker.assertCondition(
-      caseId,
-      'Lisbon Duchess sponsor awarded +100,000g (10 Gold Ingots)',
-      goldBeforeDuchess + 100000,
-      sAfterDuchess.gold,
-    );
-
-    await journey.enter('1', '4', { night: true });
-    await journey.event('ali.original-core.lisbon-harbor-departure');
-    await journey.settle();
-    await journey.exit();
-
-    // Sail Lisbon ('1') -> Nagasaki ('100') -> Sakai ('99')
-    await journey.enter('1', '4', { night: true });
-    await journey.path(
-      ['1', '58', '60', '103', '105', '73', '93', '84', '87', '95', '100'],
-      { water: 200, food: 200 },
-    );
-    await journey.settle();
-    await journey.exit();
-
-    await journey.enter('100', '2', { night: true });
-    await journey.event('ali.original-core.nagasaki-pub-clue');
-    await journey.settle();
-    await journey.exit();
-
-    await journey.enter('100', '4', { night: true });
-    await journey.path(['100', '99'], { water: 55, food: 55 });
-    await journey.settle();
-    await journey.exit();
-
-    // Save pre-Sakai lent state in Slot 2, verify refused-loan Sakai branch (+400,000g & +500 fame), then reload Slot 2 for lent branch!
-    await writeSlotInUi(runtime, journey, 2, 'DIAG_사카이직전');
-    await journey.closeSidebar();
-    const sakaiLentBase = await journey.state();
-    const sakaiRefusedProbe = {
-      schema: 1,
-      savedAtEpochMs: Date.now(),
-      name: 'DIAG_사카이거절분기',
-      state: {
-        ...sakaiLentBase,
+    // 2. Branch 2: Sakai refused-loan branch (+400,000g & +500 Trade Fame)
+    const sakaiRefusedBase = buildSection3DiagnosticSlot(
+      liveBase,
+      'DIAG_사카이거절분기',
+      {
         portId: '99',
         buildingId: null,
-        originalCore: {
-          ...sakaiLentBase.originalCore,
-          pietroLoan: 'refused',
-        },
-        storyEvents: sakaiLentBase.storyEvents.filter(
-          (id) =>
-            id !== 'ali.original-core.pietro-loan-lent' &&
-            id !== 'ali.original-core.lisbon-pietro-loan',
-        ),
+        gold: 600000,
       },
-    };
+    );
+    sakaiRefusedBase.state.originalCore.pietroLoan = 'refused';
+    sakaiRefusedBase.state.storyEvents = sakaiRefusedBase.state.storyEvents
+      .filter(
+        (id) =>
+          id !== 'ali.original-core.pietro-loan-lent' &&
+          id !== 'ali.original-core.lisbon-pietro-loan',
+      )
+      .concat([
+        'ali.original-core.ottoman-30-ports-harbor',
+        'ali.original-core.istanbul-bank-radino-transfer',
+        'ali.original-core.venice-howell-loan-accepted',
+        'ali.original-core.venice-howell-loan-request',
+        'ali.original-core.venice-harbor-search-plan',
+        'ali.original-core.lisbon-duchess-sponsor',
+        'ali.original-core.lisbon-harbor-departure',
+        'ali.original-core.nagasaki-pub-clue',
+      ]);
     fs.writeFileSync(
       path.join(runtime.slots, 'uw2-slot-3.json'),
-      JSON.stringify(sakaiRefusedProbe, null, 2),
+      JSON.stringify(sakaiRefusedBase, null, 2),
     );
     const beforeRefusedSakai = await loadSlotInUi(runtime, journey, 3);
     await journey.enter('99', '2', { night: true });
@@ -1499,225 +1957,39 @@ async function runAliDiagnosticDebt(runtime, journey, tracker) {
         afterRefusedSakai.fame.trade === beforeRefusedSakai.fame.trade + 500,
     );
 
-    const beforeSakai = await loadSlotInUi(runtime, journey, 2);
-    await journey.enter('99', '2', { night: true });
-    await journey.event('ali.original-core.sakai-pub-pietro-repay');
-    await journey.settle();
-    await journey.exit();
-    const afterSakai = await journey.state();
-    tracker.recordAction(caseId, 'collected_pietro_repayment_at_sakai_pub', {
-      goldAwarded: afterSakai.gold - beforeSakai.gold,
-      tradeFameAwarded: afterSakai.fame.trade - beforeSakai.fame.trade,
-    });
-    tracker.assertCondition(
-      caseId,
-      'Sakai Pietro repayment (lent branch) awarded +2,100,000g and +1,000 Trade Fame',
-      true,
-      afterSakai.gold === beforeSakai.gold + 2100000 &&
-        afterSakai.fame.trade === beforeSakai.fame.trade + 1000 &&
-        afterSakai.originalCore.pietroLoan === 'repaid',
-    );
+    // 3. Pre-Howell mansion quote base state (Section 5 after Istanbul Pub family intro)
+    const preQuoteEvents = [
+      ...buildSection3DiagnosticSlot(liveBase, 'tmp').state.storyEvents,
+      'ali.original-core.ottoman-30-ports-harbor',
+      'ali.original-core.istanbul-bank-radino-transfer',
+      'ali.original-core.venice-howell-loan-accepted',
+      'ali.original-core.venice-howell-loan-request',
+      'ali.original-core.venice-harbor-search-plan',
+      'ali.original-core.lisbon-duchess-sponsor',
+      'ali.original-core.lisbon-harbor-departure',
+      'ali.original-core.nagasaki-pub-clue',
+      'ali.original-core.sakai-pub-pietro-repay',
+      'ali.original-core.venice-bank-settlement',
+      'ali.original-core.istanbul-palace-sultan-reward',
+      'ali.original-core.ottoman-40k-fame-harbor',
+      'ali.original-core.ottoman-40k-fame-pub',
+      'ali.original-core.basra-pub-rustem-intro',
+      'ali.original-core.istanbul-pub-family-intro',
+    ];
 
-    // Sail Sakai ('99') -> Venice ('14') -> Venice Bank ('14', '9') settlement (-400,000g & +1,000 Trade Fame)
-    await journey.enter('99', '4', { night: true });
-    await journey.path(
-      ['99', '95', '87', '84', '93', '73', '105', '103', '60', '58', '1', '14'],
-      { water: 200, food: 200 },
-    );
-    await journey.settle();
-    await journey.exit();
-
-    const beforeSettlement = await journey.state();
-    await journey.enter('14', '9', { night: true });
-    await journey.event('ali.original-core.venice-bank-settlement');
-    await journey.settle();
-    await journey.exit();
-    const afterSettlement = await journey.state();
-    tracker.assertCondition(
-      caseId,
-      'Venice Bank settlement deducted 400,000g and awarded +1,000 Trade Fame',
-      true,
-      afterSettlement.gold === beforeSettlement.gold - 400000 &&
-        afterSettlement.fame.trade === beforeSettlement.fame.trade + 1000,
-    );
-
-    // 5. Section 4: Sail Venice ('14') -> Istanbul ('3') -> Sultan Audience (< 50 ports! +1,000,000g & +1,000 Trade Fame)
-    await journey.enter('14', '4', { night: true });
-    await journey.path(['14', '3'], { water: 65, food: 65 });
-    await journey.settle();
-    await journey.exit();
-
-    const beforeSultan = await journey.state();
-    await journey.enter('3', '6', { night: true });
-    await journey.event('ali.original-core.istanbul-palace-sultan-reward');
-    await journey.settle();
-    await journey.exit();
-    const afterSultan = await journey.state();
-    tracker.recordAction(caseId, 'completed_section4_sultan_audience', {
-      goldAwarded: afterSultan.gold - beforeSultan.gold,
-      tradeFameAfter: afterSultan.fame.trade,
-    });
-    tracker.assertCondition(
-      caseId,
-      'Section 4 Sultan Audience awarded +1,000,000g and +1,000 Trade Fame without 50-port gate',
-      true,
-      afterSultan.gold === beforeSultan.gold + 1000000 &&
-        afterSultan.fame.trade === beforeSultan.fame.trade + 1000,
-    );
-
-    // 6. Section 5: At 39,650 Trade Fame (< 40,000), Alexandria Harbor ('19', '4') must NOT fire ottoman-40k-fame-harbor!
-    await journey.enter('3', '4', { night: true });
-    await journey.path(['3', '19'], { water: 60, food: 60 });
-    await journey.settle();
-    const sAt39500 = await journey.state();
-    tracker.assertCondition(
-      caseId,
-      'ottoman-40k-fame-harbor blocked below 40,000 Trade Fame (39,650)',
-      false,
-      Boolean(
-        sAt39500.storyEvents?.includes(
-          'ali.original-core.ottoman-40k-fame-harbor',
-        ),
-      ),
-    );
-    await journey.exit();
-
-    // Invest 60,000g in Alexandria Market ('19', '1') -> +600 Trade Fame (>= 40,100)
-    await journey.enter('19', '1', { night: true });
-    await investInMarketInUi(runtime, journey, 60000);
-    await journey.exit();
-    const sAt40100 = await journey.state();
-    assert(
-      sAt40100.fame.trade >= 40000,
-      `Expected trade fame >= 40000 after investment, got ${sAt40100.fame.trade}`,
-    );
-
-    // Negative check: Alexandria Pub ('19', '2') BEFORE Harbor ('19', '4') must NOT fire ottoman-40k-fame-pub!
-    await journey.enter('19', '2', { night: true });
-    await journey.settle();
-    await journey.exit();
-    const sPubBeforeHarbor = await journey.state();
-    tracker.assertCondition(
-      caseId,
-      'ottoman-40k-fame-pub blocked before non-Istanbul Harbor 40k trigger',
-      false,
-      Boolean(
-        sPubBeforeHarbor.storyEvents?.includes(
-          'ali.original-core.ottoman-40k-fame-pub',
-        ),
-      ),
-    );
-
-    // Enter Alexandria Harbor ('19', '4') -> ottoman-40k-fame-harbor -> Alexandria Pub ('19', '2') -> ottoman-40k-fame-pub!
-    await journey.enter('19', '4', { night: true });
-    await journey.event('ali.original-core.ottoman-40k-fame-harbor');
-    await journey.settle();
-    await journey.exit();
-
-    await journey.enter('19', '2', { night: true });
-    await journey.event('ali.original-core.ottoman-40k-fame-pub');
-    await journey.settle();
-    await journey.exit();
-    const sAfter40kPub = await journey.state();
-    tracker.assertCondition(
-      caseId,
-      'Section 5 Harbor -> Ottoman-controlled Pub (Alexandria 19:2) completed',
-      true,
-      Boolean(
-        sAfter40kPub.storyEvents?.includes(
-          'ali.original-core.ottoman-40k-fame-harbor',
-        ) &&
-          sAfter40kPub.storyEvents?.includes(
-            'ali.original-core.ottoman-40k-fame-pub',
-          ),
-      ),
-    );
-
-    // 7. Basra Pub ('77', '2') Rustem intro -> Istanbul Pub ('3', '2') Family intro
-    await journey.enter('19', '4', { night: true });
-    await journey.path(
-      ['19', '1', '58', '61', '60', '103', '105', '73', '77'],
-      { water: 200, food: 200 },
-    );
-    await journey.settle();
-    await journey.exit();
-
-    await journey.enter('77', '2', { night: true });
-    await journey.event('ali.original-core.basra-pub-rustem-intro');
-    await journey.settle();
-    await journey.exit();
-
-    await journey.enter('77', '4', { night: true });
-    await journey.path(['77', '73', '105', '103', '60', '61', '58', '1', '3'], {
-      water: 200,
-      food: 200,
-    });
-    await journey.settle();
-    await journey.exit();
-
-    await journey.enter('3', '2', { night: true });
-    await journey.event('ali.original-core.istanbul-pub-family-intro');
-    await journey.settle();
-    await journey.exit();
-
-    // 8. Venice Bank ('14', '9'): dynamic Howell mansion quote min(wealthIngots + 500, 10000) & 0g test!
-    await journey.enter('3', '4', { night: true });
-    await journey.path(['3', '14'], { water: 65, food: 65 });
-    await journey.settle();
-    await journey.exit();
-
-    const beforeQuote = await journey.state();
-    const expectedQuote = Math.min(
-      Math.floor((beforeQuote.gold + beforeQuote.savings) / 10000) + 500,
-      10000,
-    );
-    await journey.enter('14', '9', { night: true });
-    await journey.event('ali.original-core.venice-howell-price-quote');
-    await journey.settle();
-    await journey.exit();
-    const afterQuote = await journey.state();
-    tracker.recordAction(caseId, 'observed_live_howell_mansion_price_quote', {
-      wealthIngotsAtQuote: Math.floor(
-        (beforeQuote.gold + beforeQuote.savings) / 10000,
-      ),
-      quotedIngots: afterQuote.originalCore.howellHousePriceIngots,
-    });
-    tracker.assertCondition(
-      caseId,
-      'Live Howell mansion quote equals min(wealthIngots + 500, 10000)',
-      expectedQuote,
-      afterQuote.originalCore.howellHousePriceIngots,
-    );
-
-    // Negative check: re-entering Venice Bank below quoted price does NOT fire venice-howell-test-settlement!
-    await journey.enter('14', '9', { night: true });
-    await journey.settle();
-    await journey.exit();
-    const sBelowQuote = await journey.state();
-    tracker.assertCondition(
-      caseId,
-      'Howell test settlement blocked while wealthIngots < howellHousePriceIngots',
-      false,
-      Boolean(
-        sBelowQuote.storyEvents?.includes(
-          'ali.original-core.venice-howell-test-settlement',
-        ),
-      ),
-    );
-
-    // Also verify 10,000-ingot cap in live EXE via diagnostic probe before completing Howell's test
-    const capProbeSlot = {
-      schema: 1,
-      savedAtEpochMs: Date.now(),
-      name: 'DIAG_하웰상한10000',
-      state: {
-        ...beforeQuote,
+    // 3A. 10,000-ingot cap check in live EXE
+    const capProbeSlot = buildSection3DiagnosticSlot(
+      liveBase,
+      'DIAG_하웰상한10000',
+      {
         portId: '14',
         buildingId: null,
         gold: 98000000,
         savings: 0,
+        fame: { adventure: 500, trade: 41000, pirate: 0 },
+        storyEvents: preQuoteEvents,
       },
-    };
+    );
     fs.writeFileSync(
       path.join(runtime.slots, 'uw2-slot-2.json'),
       JSON.stringify(capProbeSlot, null, 2),
@@ -1730,29 +2002,100 @@ async function runAliDiagnosticDebt(runtime, journey, tracker) {
     const sCapProbe = await journey.state();
     tracker.assertCondition(
       caseId,
-      'Live Howell mansion quote caps at 10,000 ingots when wealth + 500 > 10,000',
+      'Live Howell mansion quote caps at 10,000 ingots when carriedIngots + 500 > 10,000',
       10000,
       sCapProbe.originalCore.howellHousePriceIngots,
     );
 
-    // Stage post-quote wealth fulfillment fixture (quotedIngots * 10,000g) to verify repeatable 'no' & 0g 'yes' grant
-    const fulfillSlot = {
-      schema: 1,
-      savedAtEpochMs: Date.now(),
-      name: 'DIAG_하웰시험통과',
-      state: {
-        ...afterQuote,
+    // 3B. R2-F1 Counterexample 1 in live EXE: gold=1,000,000 + savings=1,000,000 -> quote 600 ingots (NOT 700)
+    const quote600Slot = buildSection3DiagnosticSlot(
+      liveBase,
+      'DIAG_하웰호가600',
+      {
         portId: '14',
         buildingId: null,
-        gold: expectedQuote * 10000 + 25000,
-        savings: 0,
+        gold: 1000000,
+        savings: 1000000,
+        fame: { adventure: 500, trade: 41000, pirate: 0 },
+        storyEvents: preQuoteEvents,
       },
-    };
+    );
+    fs.writeFileSync(
+      path.join(runtime.slots, 'uw2-slot-2.json'),
+      JSON.stringify(quote600Slot, null, 2),
+    );
+    await loadSlotInUi(runtime, journey, 2);
+    await journey.enter('14', '9', { night: true });
+    await journey.event('ali.original-core.venice-howell-price-quote');
+    await journey.settle();
+    await journey.exit();
+    const sQuote600 = await journey.state();
+    tracker.recordAction(caseId, 'verified_r2_f1_quote_600_counterexample', {
+      gold: sQuote600.gold,
+      savings: sQuote600.savings,
+      quotedIngots: sQuote600.originalCore.howellHousePriceIngots,
+    });
+    tracker.assertCondition(
+      caseId,
+      'Live Howell quote at gold=1,000,000 & savings=1,000,000 equals 600 ingots (excludes savings)',
+      600,
+      sQuote600.originalCore.howellHousePriceIngots,
+    );
+
+    // 3C. R2-F1 Counterexample 2 in live EXE: quote=700, gold=5,000,000 + savings=2,000,000 -> blocked; withdraw 2,000,000 -> gold=7,000,000 -> opens!
+    const quote700Slot = buildSection3DiagnosticSlot(
+      liveBase,
+      'DIAG_하웰호가700시험',
+      {
+        portId: '14',
+        buildingId: null,
+        gold: 5000000,
+        savings: 2000000,
+        fame: { adventure: 500, trade: 41000, pirate: 0 },
+        storyEvents: [
+          ...preQuoteEvents,
+          'ali.original-core.venice-howell-price-quote',
+        ],
+      },
+    );
+    quote700Slot.state.originalCore.howellHousePriceIngots = 700;
+    quote700Slot.state.originalCore.howellHouseAcquired = false;
     fs.writeFileSync(
       path.join(runtime.slots, 'uw2-slot-3.json'),
-      JSON.stringify(fulfillSlot, null, 2),
+      JSON.stringify(quote700Slot, null, 2),
     );
     await loadSlotInUi(runtime, journey, 3);
+
+    // Enter Venice Bank ('14', '9') with gold=5,000,000 + savings=2,000,000: settlement MUST NOT fire; Bank menu opens!
+    await journey.enter('14', '9', { night: true });
+    await journey.settle();
+    const sUnmetWithSavings = await journey.state();
+    tracker.recordAction(
+      caseId,
+      'verified_r2_f1_savings_cannot_satisfy_howell_quote_700',
+      {
+        gold: sUnmetWithSavings.gold,
+        savings: sUnmetWithSavings.savings,
+        quotedIngots: sUnmetWithSavings.originalCore.howellHousePriceIngots,
+      },
+    );
+    tracker.assertCondition(
+      caseId,
+      'Howell test settlement blocked at quote=700 when gold=5,000,000 & savings=2,000,000',
+      false,
+      Boolean(
+        sUnmetWithSavings.storyEvents?.includes(
+          'ali.original-core.venice-howell-test-settlement',
+        ),
+      ),
+    );
+
+    // Withdraw 2,000,000g via real Bank UI -> carried gold becomes 7,000,000g (700 ingots)!
+    await withdrawInBankInUi(runtime, journey, 2000000);
+    await journey.exit();
+    const sAfterWithdraw = await journey.state();
+    assert.equal(sAfterWithdraw.gold, 7000000);
+    assert.equal(sAfterWithdraw.savings, 0);
 
     // First choose 'no' -> repeatable check!
     await journey.enter('14', '9', { night: true });
@@ -1783,7 +2126,7 @@ async function runAliDiagnosticDebt(runtime, journey, tracker) {
     });
     tracker.assertCondition(
       caseId,
-      'Howell mansion test granted house with 0 gold deducted',
+      'Howell mansion test granted house with 0 gold deducted at 7,000,000 carried gold',
       true,
       sAfterTestYes.gold === goldBeforeTestYes &&
         sAfterTestYes.originalCore.howellHouseAcquired === true &&
@@ -1794,7 +2137,7 @@ async function runAliDiagnosticDebt(runtime, journey, tracker) {
         ),
     );
 
-    // 9. Sail Venice ('14') -> Istanbul ('3') -> Istanbul Pub ('3', '2') Wedding Proposal Finale!
+    // 4. Sail Venice ('14') -> Istanbul ('3') -> Istanbul Pub ('3', '2') Wedding Proposal Finale!
     await journey.enter('14', '4', { night: true });
     await journey.path(['14', '3'], { water: 65, food: 65 });
     await journey.settle();
@@ -1862,6 +2205,7 @@ async function runAliNatural(runtime, journey, tracker, opts = {}) {
   await runAliNaturalDecoy(runtime, journey, tracker);
   await runAliNaturalVoyages(runtime, journey, tracker);
   await runAliSaveRoundtrip(runtime, journey, tracker, opts);
+  await runAliNaturalDebt(runtime, journey, tracker);
   await runAliDiagnosticDebt(runtime, journey, tracker);
 }
 
@@ -1870,5 +2214,6 @@ module.exports = {
   runAliNaturalDecoy,
   runAliNaturalVoyages,
   runAliSaveRoundtrip,
+  runAliNaturalDebt,
   runAliDiagnosticDebt,
 };

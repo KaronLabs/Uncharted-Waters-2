@@ -497,6 +497,93 @@ addTest(
   },
 );
 
+addTest(
+  'Negative Test 4D (R2-F2): Omitting A-NATURAL-DEBT while A-DIAGNOSTIC-DEBT passes -> REJECTED',
+  () => {
+    const suite = createConformingSuite().filter(
+      (c) => c.caseId !== 'A-NATURAL-DEBT',
+    );
+    assert(
+      suite.some(
+        (c) => c.caseId === 'A-DIAGNOSTIC-DEBT' && c.status === 'PASS',
+      ),
+      'A-DIAGNOSTIC-DEBT must remain PASS to test non-substitution',
+    );
+
+    const res = aggregateExecutedChecks(suite);
+    assert.strictEqual(res.ok, false);
+    assert.strictEqual(res.overallStatus, 'REJECTED');
+    assert(
+      res.errors.some((e) =>
+        e.includes('Missing required case: A-NATURAL-DEBT'),
+      ),
+      `Expected Missing required case: A-NATURAL-DEBT, got: ${res.errors.join(
+        '; ',
+      )}`,
+    );
+  },
+);
+
+addTest(
+  'Negative Test 4E (R2-F2): A-NATURAL-DEBT FAIL while A-DIAGNOSTIC-DEBT passes -> REJECTED',
+  () => {
+    const suite = createConformingSuite();
+    const target = suite.find((c) => c.caseId === 'A-NATURAL-DEBT');
+    target.status = 'FAIL';
+
+    const res = aggregateExecutedChecks(suite);
+    assert.strictEqual(res.ok, false);
+    assert.strictEqual(res.overallStatus, 'REJECTED');
+    assert(
+      res.errors.some((e) =>
+        e.includes("Case A-NATURAL-DEBT has status 'FAIL'"),
+      ),
+      `Expected A-NATURAL-DEBT FAIL error, got: ${res.errors.join('; ')}`,
+    );
+  },
+);
+
+addTest(
+  'Negative Test 4F (R2-F2): A-NATURAL-DEBT submitted with D-DIAGNOSTIC or fixtureUsed=true -> REJECTED',
+  () => {
+    const suiteDiag = createConformingSuite();
+    const targetDiag = suiteDiag.find((c) => c.caseId === 'A-NATURAL-DEBT');
+    targetDiag.evidenceClass = 'D-DIAGNOSTIC';
+
+    const resDiag = aggregateExecutedChecks(suiteDiag);
+    assert.strictEqual(resDiag.ok, false);
+    assert.strictEqual(resDiag.overallStatus, 'REJECTED');
+    assert(
+      resDiag.errors.some((e) =>
+        e.includes(
+          "Diagnostic substitution rejected: case A-NATURAL-DEBT requires evidenceClass 'D-NATURAL' but got 'D-DIAGNOSTIC'",
+        ),
+      ),
+      `Expected diagnostic substitution error for A-NATURAL-DEBT, got: ${resDiag.errors.join(
+        '; ',
+      )}`,
+    );
+
+    const suiteFix = createConformingSuite();
+    const targetFix = suiteFix.find((c) => c.caseId === 'A-NATURAL-DEBT');
+    targetFix.fixtureUsed = true;
+
+    const resFix = aggregateExecutedChecks(suiteFix);
+    assert.strictEqual(resFix.ok, false);
+    assert.strictEqual(resFix.overallStatus, 'REJECTED');
+    assert(
+      resFix.errors.some((e) =>
+        e.includes(
+          'Fixture substitution rejected: case A-NATURAL-DEBT requires natural lineage (fixtureUsed must be false)',
+        ),
+      ),
+      `Expected fixture substitution error for A-NATURAL-DEBT, got: ${resFix.errors.join(
+        '; ',
+      )}`,
+    );
+  },
+);
+
 // =============================================================================
 // Negative Test 5: Fabricated / Empty / Invalid Actions
 // =============================================================================

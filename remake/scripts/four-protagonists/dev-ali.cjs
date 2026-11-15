@@ -18,6 +18,7 @@ const ALI_REQUIRED_CASES = [
   ['A-NATURAL-DECOY', 'D-NATURAL', false],
   ['A-NATURAL-VOYAGES', 'D-NATURAL', false],
   ['SAVE-D-roundtrip/ali', 'D-NATURAL', false],
+  ['A-NATURAL-DEBT', 'D-NATURAL', false],
   ['A-DIAGNOSTIC-DEBT', 'D-DIAGNOSTIC', true],
 ];
 

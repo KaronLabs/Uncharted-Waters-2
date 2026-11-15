@@ -363,8 +363,8 @@ const koreanAli: Record<string, string> = {
     '상업 명성 40,000 이상을 달성한 뒤 이스탄불 외 항구 부두와 이스탄불·바스라 외 오스만 동맹항의 술집을 차례로 거친 다음 바스라 술집에서 사파와 고아 루스템을 만나세요.',
   'Introduce Family in Istanbul and Pass Howell’s Mansion Test':
     '이스탄불에서 가족을 소개하고 베네치아에서 하웰의 저택 시험 통과',
-  'Introduce Sapha and Rustem at the Istanbul Pub, receive Collector Howell’s mansion quote at the Venice Bank (current ingots + 500, capped at 10,000), and return with the quoted wealth to claim the deed free of charge.':
-    '이스탄불 술집에서 사파와 루스템을 소개하고 베네치아 은행에서 수집가 하웰의 저택 호가(현재 금괴 + 500개, 최대 10,000개)를 들은 뒤 해당 자산을 모아 다시 방문해 무상으로 저택 증서를 받으세요.',
+  'Introduce Sapha and Rustem at the Istanbul Pub, receive Collector Howell’s mansion quote at the Venice Bank (carried gold ingots + 500, capped at 10,000, excluding bank savings), and return carrying at least the quoted gold ingots to claim the deed free of charge.':
+    '이스탄불 술집에서 사파와 루스템을 소개하고 베네치아 은행에서 수집가 하웰의 저택 호가(소지 금괴 + 500개, 최대 10,000개, 은행 예금 제외)를 들은 뒤 해당 소지 금괴를 지니고 다시 방문해 무상으로 저택 증서를 받으세요.',
   'Celebrate Your Family Home and Proposal at the Istanbul Pub':
     '이스탄불 술집에서 라디아에게 청혼하고 가족의 새집 축하',
   'Return to Ladia at the Istanbul Pub after securing the Bosphorus mansion deed to propose marriage and celebrate your family’s new home.':

@@ -16,6 +16,7 @@ import {
   ALI_INVESTOR_KEYS,
   computeHowellHousePriceIngots,
   getAlliedPortsByCountry,
+  getCarriedGoldIngots,
   getChartCellKey,
   getWealthIngots,
   type AliInvestorKey,
@@ -583,7 +584,7 @@ export const setHowellHousePriceInPlace = (priceIngots?: number): number => {
   const price =
     typeof priceIngots === 'number' && Number.isFinite(priceIngots)
       ? Math.max(0, Math.floor(priceIngots))
-      : computeHowellHousePriceIngots(state.gold, state.savings);
+      : computeHowellHousePriceIngots(state.gold);
   state.originalCore.howellHousePriceIngots = price;
   if (price > 0) {
     state.originalCore.howellHouseAcquired = false;
@@ -601,6 +602,9 @@ export const grantHowellHouseFreeInPlace = (): void => {
     state.originalCore.pietroLoan = 'settled';
   }
 };
+
+export const getCurrentCarriedGoldIngots = (): number =>
+  getCarriedGoldIngots(state.gold);
 
 export const getCurrentWealthIngots = (): number =>
   getWealthIngots(state.gold, state.savings);

@@ -349,8 +349,8 @@ const ali: Record<string, string> = {
     '商业名声达到至少 40,000 后，先造访伊斯坦堡以外的码头，再前往伊斯坦堡与巴士拉以外任一奥斯曼同盟港的酒馆，最后赴巴士拉酒馆会见萨帕与孤儿鲁斯捷姆。',
   'Introduce Family in Istanbul and Pass Howell’s Mansion Test':
     '在伊斯坦堡介绍家人并通过豪威尔的宅邸考验',
-  'Introduce Sapha and Rustem at the Istanbul Pub, receive Collector Howell’s mansion quote at the Venice Bank (current ingots + 500, capped at 10,000), and return with the quoted wealth to claim the deed free of charge.':
-    '在伊斯坦堡酒馆介绍萨帕与鲁斯捷姆，前往威尼斯银行获取收藏家豪威尔的宅邸报价（当前金元宝 + 500，上限 10,000），凑足报价资产后再访威尼斯银行免费获赠房契。',
+  'Introduce Sapha and Rustem at the Istanbul Pub, receive Collector Howell’s mansion quote at the Venice Bank (carried gold ingots + 500, capped at 10,000, excluding bank savings), and return carrying at least the quoted gold ingots to claim the deed free of charge.':
+    '在伊斯坦堡酒馆介绍萨帕与鲁斯捷姆，前往威尼斯银行获取收藏家豪威尔的宅邸报价（随身金元宝 + 500，上限 10,000，不含银行存款），随身携带不少于报价的金元宝再访威尼斯银行免费获赠房契。',
   'Celebrate Your Family Home and Proposal at the Istanbul Pub':
     '在伊斯坦堡酒馆向拉迪亚求婚并欢庆新居',
   'Return to Ladia at the Istanbul Pub after securing the Bosphorus mansion deed to propose marriage and celebrate your family’s new home.':

@@ -24,6 +24,7 @@ import {
   canExcavateTreasure,
   canProtagonistDefect,
   excavateTreasure,
+  getCurrentCarriedGoldIngots,
   getCurrentWealthIngots,
   getOttomanAlliedPortCount,
   goAshore,
@@ -2234,30 +2235,43 @@ describe('Four Protagonists Original-Core V1 Verification Suite (N1~N8, F1~F8, E
     );
     exitBuilding();
 
-    // Deposit gold to verify wealth counts cash + bank savings
+    // Deposit gold to verify DOS EA Howell quote/check counts carried gold ONLY (excluding bank savings)
     deposit(100_000);
     expect(state.savings).toBe(100_000);
 
-    // Venice Bank ('14', '9') Howell price quote
+    // Venice Bank ('14', '9') Howell price quote (SNR6.DAT 0x2AF3: EA 00 -> carried gold ingots + 500)
     sailAndDockAtPort('14');
     enterBuilding('9');
-    const wealthBeforeQuote = getCurrentWealthIngots();
+    const carriedIngotsBeforeQuote = getCurrentCarriedGoldIngots();
+    const combinedWealthBeforeQuote = getCurrentWealthIngots();
+    expect(combinedWealthBeforeQuote).toBe(carriedIngotsBeforeQuote + 10);
     expect(runBuildingStoryToCompletion()).toBe(
       ALI_OC_VENICE_HOWELL_PRICE_QUOTE_EVENT_ID,
     );
-    const quotedPrice = Math.min(10000, wealthBeforeQuote + 500);
+    const quotedPrice = Math.min(10000, carriedIngotsBeforeQuote + 500);
     expect(state.originalCore.howellHousePriceIngots).toBe(quotedPrice);
     exitBuilding();
 
-    // Negative control: Immediately re-entering Bank with wealth < quotedPrice does NOT trigger test
+    // Negative control 1: Immediately re-entering Bank with carried ingots < quotedPrice does NOT trigger test
     enterBuilding('9');
-    expect(getCurrentWealthIngots()).toBeLessThan(quotedPrice);
+    expect(getCurrentCarriedGoldIngots()).toBeLessThan(quotedPrice);
     expect(runBuildingStoryToCompletion()).toBeNull();
     exitBuilding();
 
-    // Raise wealth to meet quoted price
-    state.gold += 5_000_000;
+    // Negative control 2: Meeting quotedPrice via bank savings while carried gold stays 10 ingots short STILL does NOT trigger test
+    const originalSavings = state.savings;
+    state.gold = (quotedPrice - 10) * 10_000;
+    state.savings = 500_000;
     expect(getCurrentWealthIngots()).toBeGreaterThanOrEqual(quotedPrice);
+    expect(getCurrentCarriedGoldIngots()).toBe(quotedPrice - 10);
+    enterBuilding('9');
+    expect(runBuildingStoryToCompletion()).toBeNull();
+    exitBuilding();
+
+    // Raise carried gold to meet quoted price
+    state.gold = quotedPrice * 10_000;
+    state.savings = originalSavings;
+    expect(getCurrentCarriedGoldIngots()).toBeGreaterThanOrEqual(quotedPrice);
 
     // Venice Bank ('14', '9') Howell test settlement: choice 'no' vs 'yes'
     enterBuilding('9');

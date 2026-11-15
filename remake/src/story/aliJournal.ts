@@ -189,7 +189,7 @@ const getAliOriginalCoreJournal = (state: State): JournalEntry[] => {
     {
       id: 'ali-oc-howell-house',
       title: 'Introduce Family in Istanbul and Pass Howell’s Mansion Test',
-      body: 'Introduce Sapha and Rustem at the Istanbul Pub, receive Collector Howell’s mansion quote at the Venice Bank (current ingots + 500, capped at 10,000), and return with the quoted wealth to claim the deed free of charge.',
+      body: 'Introduce Sapha and Rustem at the Istanbul Pub, receive Collector Howell’s mansion quote at the Venice Bank (carried gold ingots + 500, capped at 10,000, excluding bank savings), and return carrying at least the quoted gold ingots to claim the deed free of charge.',
       completed:
         endingDone ||
         completedEvents.has(ALI_OC_VENICE_HOWELL_TEST_SETTLEMENT_EVENT_ID),

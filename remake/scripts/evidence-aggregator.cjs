@@ -65,12 +65,20 @@ const REQUIRED_CASES = Object.freeze([
       'Ali 6 consecutive 5-day voyages counter latching and Basra reunion',
   },
   {
+    caseId: 'A-NATURAL-DEBT',
+    hero: 'ali',
+    requiredEvidenceClass: 'D-NATURAL',
+    fixtureAllowed: false,
+    description:
+      'Ali natural late debt chain (C2-D-debt): 30 Ottoman ports via UI Market Invest, non-Istanbul Harbor trigger, Radino transfer, Howell loan acceptance, Lisbon Duchess sponsor, Sakai Pietro collection, Venice Bank settlement, Section 4 Sultan audience, and Section 5 carried-gold Howell quote',
+  },
+  {
     caseId: 'A-DIAGNOSTIC-DEBT',
     hero: 'ali',
     requiredEvidenceClass: 'D-DIAGNOSTIC',
     fixtureAllowed: true,
     description:
-      'Ali late debt chain: Radino 30-port transfer, Howell loan, Duchess sponsor, Sakai Pietro repay, Venice settlement, Sultan audience, wedding proposal',
+      'Ali diagnostic late-chain branches and D7 pre-ending finale: Howell No refusal branch, Sakai refused-loan branch, 10,000-ingot cap, carried-gold vs savings test boundary, repeatable No, 0g free grant, and Istanbul Pub wedding ending',
   },
   {
     caseId: 'O-NATURAL-DECISION',

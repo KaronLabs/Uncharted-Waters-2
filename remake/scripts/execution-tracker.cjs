@@ -53,6 +53,7 @@ class ExecutionTracker {
     this.toolCommit = options.toolCommit || 'unknown';
     this.exeSha256 = options.exeSha256.toLowerCase();
     this.outputPath = path.resolve(options.outputPath);
+    this.verbose = Boolean(options.verbose);
     this.startedAt = new Date().toISOString();
     this.completedAt = null;
 
@@ -155,6 +156,13 @@ class ExecutionTracker {
     record._startPerf = performance.now();
     record._lastActionTime = Date.now();
     this.flush();
+    if (this.verbose) {
+      console.log(
+        `[TRACKER ${new Date().toISOString()}] START ${caseId} (${
+          record.evidenceClass
+        })`,
+      );
+    }
     return record;
   }
 
@@ -204,6 +212,11 @@ class ExecutionTracker {
       : summaryLine;
 
     this.flush();
+    if (this.verbose) {
+      console.log(
+        `[TRACKER ${new Date().toISOString()}] STEP ${caseId} #${step}: ${actionText}`,
+      );
+    }
     return actionObj;
   }
 
@@ -328,6 +341,16 @@ class ExecutionTracker {
     record.processExitOrTermination =
       options.processExitOrTermination || 'clean-exit-0';
     this.flush();
+    if (this.verbose) {
+      const passedCount = Array.from(this.cases.values()).filter(
+        (c) => c.status === 'PASS',
+      ).length;
+      console.log(
+        `[TRACKER ${new Date().toISOString()}] PASS ${caseId} (${passedCount}/${
+          this.cases.size
+        }) in ${record.wallClockMs}ms`,
+      );
+    }
     return true;
   }
 

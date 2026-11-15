@@ -3,6 +3,7 @@ import {
   ALI_INVESTOR_IDS,
   defaultScenarioEditionFor,
   getAlliedPortsByCountry,
+  getCarriedGoldIngots,
   getWealthIngots,
   normalizeOriginalCoreState,
 } from '../../state/originalCore';
@@ -186,10 +187,7 @@ export const conditionSatisfied = (
         return true;
       }
       const price = context.originalCore?.howellHousePriceIngots ?? 0;
-      return (
-        price > 0 &&
-        getWealthIngots(context.gold ?? 0, context.savings ?? 0) >= price
-      );
+      return price > 0 && getCarriedGoldIngots(context.gold ?? 0) >= price;
     }
     case 'alliedPortsAtLeast':
       return (

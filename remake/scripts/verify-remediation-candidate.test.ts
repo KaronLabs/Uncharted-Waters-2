@@ -176,4 +176,84 @@ describe('verify-remediation-candidate (R-F7)', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  test('supports preserved prior run directory when activeRunId binds current candidate hashes', () => {
+    const dir = createFixtureDir();
+    const newExeSha =
+      'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+    const newSource = 'cccccccccccccccccccccccccccccccccccccccc';
+    const newTool = 'dddddddddddddddddddddddddddddddddddddddd';
+    const newTag = 'four-protagonists-candidate-20261115-ccccccc-r2c2';
+    try {
+      const activeDir = path.join(
+        dir,
+        'evidence',
+        'run-20261115-r2c2',
+        'desktop-verification',
+      );
+      fs.mkdirSync(activeDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(activeDir, 'summary.json'),
+        JSON.stringify(
+          {
+            exeSha256: newExeSha,
+            exeBytes: 109965000,
+            isolation: { realUserSlotsAccessed: false },
+          },
+          null,
+          2,
+        ),
+      );
+      fs.writeFileSync(
+        path.join(activeDir, 'executed-checks.json'),
+        JSON.stringify(
+          {
+            exeSha256: newExeSha,
+            sourceCommit: newSource,
+            toolCommit: newTool,
+            summary: { overallVerdict: 'PASS' },
+          },
+          null,
+          2,
+        ),
+      );
+      const manifest = buildEvidenceManifest(dir, {
+        sourceCommit: newSource,
+        toolCommit: newTool,
+        releaseTag: newTag,
+        activeRunId: 'run-20261115-r2c2',
+        exeBytes: 109965000,
+        exeSha256: newExeSha,
+      });
+      fs.writeFileSync(
+        path.join(dir, 'evidence-manifest.json'),
+        JSON.stringify(manifest, null, 2),
+      );
+      const okRes = validateCandidateEvidence({
+        remediationDir: dir,
+        expectedExeSha256: newExeSha,
+        expectedSourceCommit: newSource,
+        expectedToolCommit: newTool,
+        expectedReleaseTag: newTag,
+        expectedActiveRunId: 'run-20261115-r2c2',
+      });
+      expect(okRes.ok).toBe(true);
+      expect(okRes.errors).toEqual([]);
+
+      const mismatchRes = validateCandidateEvidence({
+        remediationDir: dir,
+        expectedExeSha256: exeSha256,
+        expectedSourceCommit: newSource,
+        expectedToolCommit: newTool,
+        expectedReleaseTag: newTag,
+        expectedActiveRunId: 'run-20261115-r2c2',
+      });
+      expect(mismatchRes.ok).toBe(false);
+      expect(mismatchRes.errors.join('\n')).toContain(
+        'Executed checks evidence/run-20261115-r2c2/desktop-verification/executed-checks.json exeSha256 mismatch',
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

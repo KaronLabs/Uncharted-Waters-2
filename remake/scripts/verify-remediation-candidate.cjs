@@ -82,6 +82,7 @@ function buildEvidenceManifest(remediationDir, metadata) {
     source7: metadata.sourceCommit.slice(0, 7),
     toolCommit: metadata.toolCommit,
     releaseTag: metadata.releaseTag,
+    ...(metadata.activeRunId ? { activeRunId: metadata.activeRunId } : {}),
     developmentStatus: metadata.developmentStatus || 'READY_FOR_CODEX_REVIEW',
     codexReviewStatus: metadata.codexReviewStatus || 'CODEX_REVIEW_PENDING',
     userAcceptanceStatus:
@@ -112,6 +113,7 @@ function validateCandidateEvidence(options) {
     expectedSourceCommit,
     expectedToolCommit,
     expectedReleaseTag,
+    expectedActiveRunId,
   } = options;
 
   const errors = [];
@@ -155,6 +157,15 @@ function validateCandidateEvidence(options) {
       `Manifest releaseTag mismatch: expected ${expectedReleaseTag}, got ${manifest.releaseTag}`,
     );
   }
+  const activeRunId = expectedActiveRunId || manifest.activeRunId || null;
+  if (expectedActiveRunId && manifest.activeRunId !== expectedActiveRunId) {
+    errors.push(
+      `Manifest activeRunId mismatch: expected ${expectedActiveRunId}, got ${manifest.activeRunId}`,
+    );
+  }
+  const activeEvidencePrefix = activeRunId ? `evidence/${activeRunId}/` : null;
+  let sawActiveExecutedChecks = false;
+  let sawActiveSummary = false;
   if ('userSlotPreservation' in manifest) {
     errors.push(
       'Manifest must not contain legacy userSlotPreservation claim (§11.5)',
@@ -205,12 +216,18 @@ function validateCandidateEvidence(options) {
         `SHA256 mismatch for ${item.path}: expected ${item.sha256}, got ${actualSha}`,
       );
     }
+    const isActiveRunFile = activeEvidencePrefix
+      ? item.path.startsWith(activeEvidencePrefix)
+      : item.path.startsWith('evidence/');
     if (baseName === 'summary.json' && item.path.startsWith('evidence/')) {
       const summary = JSON.parse(buf.toString('utf8'));
-      if (expectedExeSha256 && summary.exeSha256 !== expectedExeSha256) {
-        errors.push(
-          `Evidence summary ${item.path} exeSha256 mismatch: expected ${expectedExeSha256}, got ${summary.exeSha256}`,
-        );
+      if (isActiveRunFile) {
+        sawActiveSummary = true;
+        if (expectedExeSha256 && summary.exeSha256 !== expectedExeSha256) {
+          errors.push(
+            `Evidence summary ${item.path} exeSha256 mismatch: expected ${expectedExeSha256}, got ${summary.exeSha256}`,
+          );
+        }
       }
       if ('userSlotsUntouched' in summary) {
         errors.push(
@@ -228,29 +245,45 @@ function validateCandidateEvidence(options) {
       item.path.startsWith('evidence/')
     ) {
       const checksDoc = JSON.parse(buf.toString('utf8'));
-      if (expectedExeSha256 && checksDoc.exeSha256 !== expectedExeSha256) {
-        errors.push(
-          `Executed checks ${item.path} exeSha256 mismatch: expected ${expectedExeSha256}, got ${checksDoc.exeSha256}`,
-        );
-      }
-      if (
-        expectedSourceCommit &&
-        checksDoc.sourceCommit !== expectedSourceCommit
-      ) {
-        errors.push(
-          `Executed checks ${item.path} sourceCommit mismatch: expected ${expectedSourceCommit}, got ${checksDoc.sourceCommit}`,
-        );
-      }
-      if (expectedToolCommit && checksDoc.toolCommit !== expectedToolCommit) {
-        errors.push(
-          `Executed checks ${item.path} toolCommit mismatch: expected ${expectedToolCommit}, got ${checksDoc.toolCommit}`,
-        );
+      if (isActiveRunFile) {
+        sawActiveExecutedChecks = true;
+        if (expectedExeSha256 && checksDoc.exeSha256 !== expectedExeSha256) {
+          errors.push(
+            `Executed checks ${item.path} exeSha256 mismatch: expected ${expectedExeSha256}, got ${checksDoc.exeSha256}`,
+          );
+        }
+        if (
+          expectedSourceCommit &&
+          checksDoc.sourceCommit !== expectedSourceCommit
+        ) {
+          errors.push(
+            `Executed checks ${item.path} sourceCommit mismatch: expected ${expectedSourceCommit}, got ${checksDoc.sourceCommit}`,
+          );
+        }
+        if (expectedToolCommit && checksDoc.toolCommit !== expectedToolCommit) {
+          errors.push(
+            `Executed checks ${item.path} toolCommit mismatch: expected ${expectedToolCommit}, got ${checksDoc.toolCommit}`,
+          );
+        }
       }
       if (checksDoc.summary?.overallVerdict !== 'PASS') {
         errors.push(
           `Executed checks ${item.path} overallVerdict must be PASS, got ${checksDoc.summary?.overallVerdict}`,
         );
       }
+    }
+  }
+
+  if (activeRunId) {
+    if (!sawActiveSummary) {
+      errors.push(
+        `Active run ${activeRunId} missing summary.json in evidenceFiles`,
+      );
+    }
+    if (!sawActiveExecutedChecks) {
+      errors.push(
+        `Active run ${activeRunId} missing executed-checks.json in evidenceFiles`,
+      );
     }
   }
 

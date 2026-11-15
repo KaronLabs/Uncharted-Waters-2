@@ -3,6 +3,7 @@ import { getCombatSnapshot } from '../combat/combatEvents';
 import { getPortData } from '../game/port/portUtils';
 import { startCombat } from '../state/actionsCombat';
 import {
+  getCurrentCarriedGoldIngots,
   getCurrentWealthIngots,
   getOttomanAlliedPortCount,
 } from '../state/actionsOriginalCore';
@@ -797,7 +798,7 @@ describe('Ali Vezas C2 DOS Original-Core Fidelity (SNR6.DAT & MAIN.EXE)', () => 
     expect(runBuildingStory()).toBe(ALI_OC_ISTANBUL_PUB_FAMILY_INTRO_EVENT_ID);
     exitBuilding();
 
-    // Test cap at 10,000 ingots as well as normal +500 quote
+    // Test cap at 10,000 ingots as well as DOS EA carried-gold-only quote (+500, excluding bank savings)
     sailAndDock('14');
     const preQuoteSave = captureSaveJson();
     state.gold = 97_000_000;
@@ -807,25 +808,64 @@ describe('Ali Vezas C2 DOS Original-Core Fidelity (SNR6.DAT & MAIN.EXE)', () => 
     expect(state.originalCore.howellHousePriceIngots).toBe(10_000);
     exitBuilding();
 
+    // Counterexample 1 (R2-F1): carried gold 1,000,000g + savings 1,000,000g -> quote 600 ingots (NOT 700)
     expect(restoreSaveJson(preQuoteSave)).toBe(true);
     state.gold = 2_000_000;
     state.savings = 0;
-    deposit(1_000_000); // 1,000,000 cash + 1,000,000 savings = 200 ingots
+    deposit(1_000_000); // 1,000,000 carried gold (100 ingots) + 1,000,000 bank savings
+    expect(state.gold).toBe(1_000_000);
+    expect(state.savings).toBe(1_000_000);
+    expect(getCurrentCarriedGoldIngots()).toBe(100);
+    expect(getCurrentWealthIngots()).toBe(200);
+    enterBuilding('9');
+    expect(runBuildingStory()).toBe(ALI_OC_VENICE_HOWELL_PRICE_QUOTE_EVENT_ID);
+    expect(state.originalCore.howellHousePriceIngots).toBe(600);
+    exitBuilding();
+
+    // Revisit quote persistence: changing carried gold below 600 ingots keeps recorded quote 600
+    state.gold = 2_500_000;
+    enterBuilding('9');
+    expect(runBuildingStory()).toBeNull();
+    expect(state.originalCore.howellHousePriceIngots).toBe(600);
+    exitBuilding();
+
+    // Counterexample 2 (R2-F1): recorded quote 700 ingots (from 2,000,000 carried gold + 500,000 savings)
+    expect(restoreSaveJson(preQuoteSave)).toBe(true);
+    state.gold = 2_000_000;
+    state.savings = 500_000;
     enterBuilding('9');
     expect(runBuildingStory()).toBe(ALI_OC_VENICE_HOWELL_PRICE_QUOTE_EVENT_ID);
     expect(state.originalCore.howellHousePriceIngots).toBe(700);
     exitBuilding();
 
-    // Below 700 ingots (699 ingots) -> null
-    state.gold = 5_990_000;
-    expect(getCurrentWealthIngots()).toBe(699);
+    // Carried gold 5,000,000g (500 ingots) + savings 2,000,000g (combined 700 ingots) -> UNMET
+    state.gold = 5_000_000;
+    state.savings = 2_000_000;
+    expect(getCurrentCarriedGoldIngots()).toBe(500);
+    expect(getCurrentWealthIngots()).toBe(700);
     enterBuilding('9');
     expect(runBuildingStory()).toBeNull();
     exitBuilding();
 
-    // At 700 ingots: 'no' keeps repeatable; 'yes' deducts 0 gold and completes test!
-    state.gold = 6_000_000;
-    expect(getCurrentWealthIngots()).toBe(700);
+    // Increasing bank savings alone still does NOT open Howell's test
+    state.savings = 5_000_000;
+    expect(getCurrentCarriedGoldIngots()).toBe(500);
+    expect(getCurrentWealthIngots()).toBe(1_000);
+    enterBuilding('9');
+    expect(runBuildingStory()).toBeNull();
+    exitBuilding();
+
+    // 699 carried ingots (6,999,999g) still below 700 -> null
+    state.gold = 6_999_999;
+    expect(getCurrentCarriedGoldIngots()).toBe(699);
+    enterBuilding('9');
+    expect(runBuildingStory()).toBeNull();
+    exitBuilding();
+
+    // At 700 carried ingots (7,000,000g carried gold): 'no' keeps repeatable; 'yes' deducts 0 gold and completes test!
+    state.gold = 7_000_000;
+    state.savings = 2_000_000;
+    expect(getCurrentCarriedGoldIngots()).toBe(700);
     enterBuilding('9');
     expect(runBuildingStory('no')).toBe(
       ALI_OC_VENICE_HOWELL_TEST_SETTLEMENT_EVENT_ID,

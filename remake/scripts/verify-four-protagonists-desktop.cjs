@@ -42,6 +42,7 @@ const {
   runAliNaturalDecoy,
   runAliNaturalVoyages,
   runAliSaveRoundtrip,
+  runAliNaturalDebt,
   runAliDiagnosticDebt,
 } = require('./four-protagonists/aliNatural.cjs');
 
@@ -875,6 +876,7 @@ async function main() {
     sourceCommit,
     toolCommit,
     outputPath: path.join(options.artifacts, 'executed-checks.json'),
+    verbose: true,
   });
   const { planning, journey } = configureSession(runtime);
 
@@ -1402,6 +1404,9 @@ async function main() {
     }
     await restoreDefaultViewport();
     await journey.closeSidebar();
+
+    // C2-D-debt (A-NATURAL-DEBT, D-NATURAL): continue pure natural Ali lineage in Istanbul ('3')
+    await runAliNaturalDebt(runtime, journey, tracker);
 
     summary.gates.D1 = {
       status: 'PASS',
