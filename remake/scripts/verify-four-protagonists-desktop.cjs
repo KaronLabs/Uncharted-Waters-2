@@ -994,7 +994,7 @@ async function main() {
 
   try {
     // =========================================================================
-    // PHASE A — 100% D-NATURAL LINEAGE (12 D-NATURAL required cases + D1..D5)
+    // PHASE A — 100% D-NATURAL LINEAGE (13 D-NATURAL required cases + D1..D5)
     // Zero diagnostic slots, zero direct state mutations, zero planning shortcuts.
     // =========================================================================
     await runtime.launch();
@@ -1448,7 +1448,7 @@ async function main() {
     };
 
     // =========================================================================
-    // PHASE B — SYNTHETIC & DIAGNOSTIC CASES (ONLY AFTER ALL 12 D-NATURAL PASS)
+    // PHASE B — SYNTHETIC & DIAGNOSTIC CASES (ONLY AFTER ALL 13 D-NATURAL PASS)
     // =========================================================================
 
     // -------------------------------------------------------------------------
@@ -2073,14 +2073,24 @@ async function main() {
       status: 'PASS',
       mode: 'D-DIAGNOSTIC pre-final fixture + D-NATURAL final battle/event, ending banner, save/reload & revisit',
       diagnosticFixturesDisclosed: [
+        'DIAG_하웰선택직전',
+        'DIAG_사카이거절분기',
+        'DIAG_하웰상한10000',
+        'DIAG_하웰호가600',
+        'DIAG_하웰호가700시험',
+        'DIAG_산토도밍고항구입구',
+        'DIAG_바스라항구입구',
+        'DIAG_메달리온반경밖',
+        'DIAG_지팡이반경밖',
+        'DIAG_메달리온경계내',
+        'DIAG_지팡이경계내',
+        'DIAG_지도없음거부',
+        'DIAG_메달리온내부중복검증',
         'DIAG_옷토오르테가',
         'DIAG_옷토결전직전',
         'DIAG_옷토약속30일후',
         'DIAG_에르네스트엔딩직전',
         'DIAG_피에트로엔딩직전',
-        'DIAG_알베자스C2섹션3',
-        'DIAG_알베자스C2정산직전',
-        'DIAG_알베자스C2섹션5',
         'DIAG_알베자스엔딩확인',
       ],
       ottoOrtegaLiveObserved: {
