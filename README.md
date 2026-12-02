@@ -83,6 +83,12 @@
 
 완료 근거와 별도 측정 범위는 [인수·배포 기록](remake/docs/joao-release-2026-10-23.md)에 적었습니다. [이전 인수 후보 보고서](remake/docs/joao-candidate-handoff-2026-10-23.md)와 실패·진단 로그도 당시 결과로 보존합니다. 과거 로그의 숫자를 현재 완주 증거로 더하지 않습니다.
 
+### 옷토·에르네스트·피에트로·알리 Windows 후보
+
+[네 주인공 원작 핵심 복원 r2 수정 후보](https://github.com/KaronLabs/Uncharted-Waters-2/releases/tag/four-protagonists-candidate-20261202-ded153f-r2c2)에서 EXE와 SHA-256 체크섬을 내려받을 수 있습니다.
+
+이번 후보는 알리의 하웰 저택 호가와 자금 충족 조건을 소지금 기준으로 수정했습니다. 새 EXE에서 알리의 후반 채무 구간을 정상 플레이로 확인하는 작업과 네 주인공의 전편 사용자 인수는 남아 있습니다. 정식 Windows 다운로드는 위의 조안편 `v0.3.1`입니다.
+
 ## 이걸 살리겠다고 바이트 무덤을 팠습니다
 
 세상에는 훌륭한 영문판 리버스 엔지니어링 연구([JohanLi/uncharted-waters-2-research](https://github.com/JohanLi/uncharted-waters-2-research))가 있습니다. 그것을 보고 개발자는 아주 위험한 생각을 합니다.
